@@ -6,7 +6,7 @@
 #include <math.h>
 #include <stdint.h>
 
-#include "glad/glad.h"
+#include "glad/gl.h"
 
 #include "render.h"
 
@@ -54,16 +54,16 @@ typedef struct {
 // number of vertices in vertex buffer
 #define VERTEX_BUFFER_LENGTH (1024 * 1024) // 1MB
 
-static void load_shader_from_memory(render_t *ctx, const char *vert, const char *frag);
+static void load_shader_from_memory(renderer_t *ctx, const char *vert, const char *frag);
 static GLuint compile_shader(GLenum type, const char *src);
-static unsigned int push_vertex(render_t *ctx, r_vertex_t v);
-static void push_index(render_t *ctx, unsigned int index);
+static unsigned int push_vertex(renderer_t *ctx, r_vertex_t v);
+static void push_index(renderer_t *ctx, unsigned int index);
 
 void
-r_init(render_t *ctx, int width, int height)
+r_init(renderer_t *ctx, int width, int height)
 {
     // set all fields to 0
-    *ctx = (render_t) {0};
+    *ctx = (renderer_t) {0};
 
     ctx->width = width;
     ctx->height = height;
@@ -140,7 +140,7 @@ r_init(render_t *ctx, int width, int height)
 }
 
 void
-r_delete(render_t *ctx)
+r_delete(renderer_t *ctx)
 {
     GL_CALL(glDeleteVertexArrays(1, &ctx->vao));
     GL_CALL(glDeleteBuffers(1, &ctx->vbo));
@@ -148,11 +148,11 @@ r_delete(render_t *ctx)
     GL_CALL(glDeleteProgram(ctx->shader));
     free(ctx->vertex.data);
     free(ctx->index.data);
-    *ctx = (render_t) {0};
+    *ctx = (renderer_t) {0};
 }
 
 void
-r_draw(render_t *ctx)
+r_draw(renderer_t *ctx)
 {
     // prepare framebuffer
     // glBindFrameBuffer(GL_FRAMEBUFFER, framebuffer);
@@ -221,7 +221,7 @@ r_draw(render_t *ctx)
 }
 
 static void
-load_shader_from_memory(render_t *ctx, const char *vert, const char *frag)
+load_shader_from_memory(renderer_t *ctx, const char *vert, const char *frag)
 {
     GLuint vs = compile_shader(GL_VERTEX_SHADER, vert);
     GLuint fs = compile_shader(GL_FRAGMENT_SHADER, frag);
@@ -237,7 +237,7 @@ load_shader_from_memory(render_t *ctx, const char *vert, const char *frag)
 }
 
 void
-r_push_rect_texture(render_t *ctx, r_rect_t rect, r_quad_t tex)
+r_push_rect_texture(renderer_t *ctx, r_rect_t rect, r_quad_t tex)
 {
     r_vertex_t v;
     r_quad_t quad;
@@ -253,6 +253,10 @@ r_push_rect_texture(render_t *ctx, r_rect_t rect, r_quad_t tex)
     unsigned int i0, i1, i2, i3;
 
     quad = r_rect_to_quad(rect);
+
+    // normalize texcoords
+    tex = r_quad_scale_x(tex, ctx->texture_inv_width);
+    tex = r_quad_scale_y(tex, ctx->texture_inv_height);
 
     v.x = quad.x0; v.y = quad.y0;
     v.u = tex.x0; v.v = tex.y0;
@@ -279,7 +283,7 @@ r_push_rect_texture(render_t *ctx, r_rect_t rect, r_quad_t tex)
 }
 
 void
-r_push_rect_fill(render_t *ctx, r_rect_t rect, r_color_t color)
+r_push_rect_fill(renderer_t *ctx, r_rect_t rect, r_color_t color)
 {
     r_vertex_t v;
     r_quad_t quad;
@@ -318,7 +322,7 @@ r_push_rect_fill(render_t *ctx, r_rect_t rect, r_color_t color)
 }
 
 void
-r_push_line_fill(render_t *ctx, float x1, float y1, float x2, float y2, float r, r_color_t c)
+r_push_line_fill(renderer_t *ctx, float x1, float y1, float x2, float y2, float r, r_color_t c)
 {
     r_vertex_t v;
 
@@ -375,7 +379,7 @@ r_push_line_fill(render_t *ctx, float x1, float y1, float x2, float y2, float r,
 }
 
 void
-r_push_circle_fill(render_t *ctx, float x, float y, float r, r_color_t c)
+r_push_circle_fill(renderer_t *ctx, float x, float y, float r, r_color_t c)
 {
     r_vertex_t v;
 
@@ -429,7 +433,7 @@ compile_shader(GLenum type, const char *src)
 }
 
 static unsigned int
-push_vertex(render_t *ctx, r_vertex_t v)
+push_vertex(renderer_t *ctx, r_vertex_t v)
 {
     ASSERT((ctx->vertex.count + VERTEX_ATTRIBUTE_COUNT) <= ctx->vertex.capacity, "vertex buffer full");
     unsigned int index = 0;
@@ -443,7 +447,7 @@ push_vertex(render_t *ctx, r_vertex_t v)
 }
 
 static void
-push_index(render_t *ctx, unsigned int index)
+push_index(renderer_t *ctx, unsigned int index)
 {
     ASSERT(ctx->index.count < ctx->vertex.capacity, "index buffer full");
     if (ctx->index.count < ctx->vertex.capacity) {
@@ -452,7 +456,7 @@ push_index(render_t *ctx, unsigned int index)
 }
 
 void
-r_load_texture_png(render_t *ctx, const char *filename)
+r_load_texture_png(renderer_t *ctx, const char *filename)
 {
     int width, height, channels, format;
     void *image;
@@ -469,6 +473,9 @@ r_load_texture_png(render_t *ctx, const char *filename)
         ASSERT(false, "unsupported channel count: %d", channels);
         break;
     }
+
+    ctx->texture_inv_width = 1.0f / (float)width;
+    ctx->texture_inv_height = 1.0f / (float)height;
 
     // texture setup
 
@@ -487,4 +494,48 @@ r_load_texture_png(render_t *ctx, const char *filename)
 
     stbi_image_free(image);
     glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+void
+r_push_quad_texture(renderer_t *ctx, r_quad_t quad, r_quad_t tex)
+{
+    r_vertex_t v;
+
+    // unused
+    v.radius = 0.0f;
+    v.length = 0.0f;
+    v.a = 0.0f; v.r = 0.0f; v.g = 0.0f; v.b = 0.0f;
+
+    // texture type
+    v.type = 1.0f;
+
+    unsigned int i0, i1, i2, i3;
+
+    // normalize texcoords
+    // TODO put scaling in shader
+    tex = r_quad_scale_x(tex, ctx->texture_inv_width);
+    tex = r_quad_scale_y(tex, ctx->texture_inv_height);
+
+    v.x = quad.x0; v.y = quad.y0;
+    v.u = tex.x0; v.v = tex.y0;
+    i0 = push_vertex(ctx, v);
+
+    v.x = quad.x1; v.y = quad.y1;
+    v.u = tex.x1; v.v = tex.y1;
+    i1 = push_vertex(ctx, v);
+
+    v.x = quad.x2; v.y = quad.y2;
+    v.u = tex.x2; v.v = tex.y2;
+    i2 = push_vertex(ctx, v);
+
+    v.x = quad.x3; v.y = quad.y3;
+    v.u = tex.x3; v.v = tex.y3;
+    i3 = push_vertex(ctx, v);
+
+    push_index(ctx, i0);
+    push_index(ctx, i1);
+    push_index(ctx, i2);
+    push_index(ctx, i1);
+    push_index(ctx, i2);
+    push_index(ctx, i3);
 }

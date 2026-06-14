@@ -19,14 +19,14 @@ enum {
     TILE_FRAME_SIDE_LEFT, TILE_FRAME_SIDE_RIGHT,
 };
 
-static const struct { unsigned char x0, y0, x1, y1, x2, y2, x3, y3; } __pxcoords[] = {
+static const r_quad_t __pxcoords[] = {
 //    
 //             (x0, y0) +------+ (x1, y1)
 //                      |      |
 //                      |      |
 //             (x2, y2) +------+ (x3, y3)
 //    
-//  tile coordinates         {  x0,  y0,  x1,  y1,  x2,  y2,  x3,  y3 } */
+//  tile coordinates          {  x0,  y0,  x1,  y1,  x2,  y2,  x3,  y3 } */
     [TILE_SMILE_DEAD]       = {   2,   2,  28,   2,   2,  28,  28,  28 },
     [TILE_SMILE_COOL]       = {  30,   2,  56,   2,  30,  28,  56,  28 },
     [TILE_SMILE_SCARED]     = {  58,   2,  84,   2,  58,  28,  84,  28 },
@@ -66,21 +66,6 @@ static const struct { unsigned char x0, y0, x1, y1, x2, y2, x3, y3; } __pxcoords
     [TILE_FRAME_SIDE_RIGHT] = {  32,  40,  42,  40,  32,  72,  42,  72 },
 };
 
-static inline r_quad_t
-tilemap_get_texcoords(int tile)
-{
-    const float inv_width = (1.0f / 256.0f);
-    const float inv_height = (1.0f / 256.0f);
-    r_quad_t texcoords;
-    texcoords.x0 = (float)__pxcoords[tile].x0 * inv_width;
-    texcoords.y0 = (float)__pxcoords[tile].y0 * inv_height;
-    texcoords.x1 = (float)__pxcoords[tile].x1 * inv_width;
-    texcoords.y1 = (float)__pxcoords[tile].y1 * inv_height;
-    texcoords.x2 = (float)__pxcoords[tile].x2 * inv_width;
-    texcoords.y2 = (float)__pxcoords[tile].y2 * inv_height;
-    texcoords.x3 = (float)__pxcoords[tile].x3 * inv_width;
-    texcoords.y3 = (float)__pxcoords[tile].y3 * inv_height;
-    return texcoords;
-}
+static inline r_quad_t tilemap_get_texcoords(int tile) { return __pxcoords[tile]; }
 
 #endif
